@@ -1,0 +1,92 @@
+# ============================================
+# Docker Compose - Clients Synchrones avec Consul
+# RestTemplate vs Feign vs WebClient
+# ============================================
+
+version: '3.8'
+
+services:
+  # ==========================================
+  # Consul Discovery Server
+  # ==========================================
+  consul:
+    image: consul:latest
+    container_name: consul
+    ports:
+      - "8500:8500"
+      - "8600:8600/udp"
+    command: agent -dev -client=0.0.0.0 -ui
+    networks:
+      - microservices-network
+
+  # ==========================================
+  # Service Voiture (Provider)
+  # ==========================================
+  service-voiture:
+    build:
+      context: ./service-voiture
+      dockerfile: Dockerfile
+    container_name: service-voiture-consul
+    ports:
+      - "8082:8082"
+    environment:
+      - SPRING_PROFILES_ACTIVE=consul
+      - CONSUL_HOST=consul
+      - CONSUL_PORT=8500
+    depends_on:
+      - consul
+    networks:
+      - microservices-network
+
+  # ==========================================
+  # Service Client (Consumer)
+  # ==========================================
+  service-client:
+    build:
+      context: ./service-client
+      dockerfile: Dockerfile
+    container_name: service-client-consul
+    ports:
+      - "8081:8081"
+    environment:
+      - SPRING_PROFILES_ACTIVE=consul
+      - CONSUL_HOST=consul
+      - CONSUL_PORT=8500
+    depends_on:
+      - consul
+      - service-voiture
+    networks:
+      - microservices-network
+
+  # ==========================================
+  # Prometheus (Monitoring)
+  # ==========================================
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: prometheus
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "9090:9090"
+    networks:
+      - microservices-network
+
+  # ==========================================
+  # Grafana (Dashboards)
+  # ==========================================
+  grafana:
+    image: grafana/grafana:latest
+    container_name: grafana
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=admin123
+    ports:
+      - "3000:3000"
+    depends_on:
+      - prometheus
+    networks:
+      - microservices-network
+
+networks:
+  microservices-network:
+    driver: bridge
